@@ -8,8 +8,13 @@ Pure-Python CDCL SAT solver with two-watched-literals, 1-UIP learning, DRAT proo
 
 ## Problem
 
-Describe in two or three sentences the concrete problem this utility solves, who hits it, and what
-they do today without it. Replace this paragraph when the first real feature lands.
+Python code that needs to answer a boolean satisfiability question (configuration checks,
+scheduling constraints, puzzle or test-case generation) usually has to bind a native solver such
+as MiniSat or CaDiCaL, which brings a compiler toolchain and platform wheels along. This package
+is a dependency-free CDCL solver you can import directly: it reads DIMACS CNF, solves under
+assumptions, and writes a DRAT proof for UNSAT answers so the result can be checked
+independently. It targets small and medium instances where an auditable pure-Python
+implementation matters more than raw speed.
 
 ## Install
 
@@ -24,17 +29,32 @@ Requires Python 3.10 or newer. No runtime dependencies.
 ## Usage
 
 ```python
-import cdcl_sat_solver
+from cdcl_sat_solver import Solver, parse_dimacs, verify_model, verify_rup_proof
 
-# normalize() trims surrounding whitespace and lower-cases the text.
-print(cdcl_sat_solver.normalize("  Hello World "))  # -> "hello world"
+# (x1 or x2) and (not x1 or x3) and (not x2 or not x3)
+num_vars, clauses = parse_dimacs("p cnf 3 3\n1 2 0\n-1 3 0\n-2 -3 0\n")
 
-# Blank input is rejected explicitly instead of returning an empty string.
-try:
-    cdcl_sat_solver.normalize("   ")
-except ValueError as exc:
-    print(f"rejected: {exc}")
+solver = Solver(num_vars)
+for clause in clauses:
+    solver.add_clause(clause)
+
+result = solver.solve()
+print(result.status)  # SAT
+print(verify_model(clauses, result.model))  # True
+
+# Assumptions are temporary unit literals: x1 and x2 cannot both hold here.
+print(solver.solve(assumptions=[1, 2]).status)  # UNSAT
+
+# An unsatisfiable formula, with a DRAT proof checked by reverse unit propagation.
+unsat = [[1, 2], [1, -2], [-1, 2], [-1, -2]]
+proof_solver = Solver(2)
+for clause in unsat:
+    proof_solver.add_clause(clause)
+print(proof_solver.solve(proof_path="proof.drat").status)  # UNSAT
+print(verify_rup_proof(unsat, "proof.drat"))  # True
 ```
+
+For DIMACS files on disk, run `python -m cdcl_sat_solver formula.cnf --proof proof.drat` (see `--help`).
 
 ## Documentation
 
