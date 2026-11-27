@@ -1,7 +1,6 @@
 # cdcl-sat-solver
 
-[![PyPI version](https://img.shields.io/pypi/v/trysac-cdcl-sat-solver)](https://pypi.org/project/trysac-cdcl-sat-solver/)
-[![License: MIT](https://img.shields.io/pypi/l/trysac-cdcl-sat-solver)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/Trysac/u404-cdcl-sat-solver/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u404-cdcl-sat-solver/actions/workflows/ci.yml)
 
 Pure-Python CDCL SAT solver with two-watched-literals, 1-UIP learning, DRAT proofs, and assumptions.
@@ -18,10 +17,12 @@ implementation matters more than raw speed.
 
 ## Install
 
+Not published to PyPI yet. Install it from GitHub:
+
 ```sh
-pip install trysac-cdcl-sat-solver
+pip install "git+https://github.com/Trysac/u404-cdcl-sat-solver"
 # or
-uv add trysac-cdcl-sat-solver
+uv add "git+https://github.com/Trysac/u404-cdcl-sat-solver"
 ```
 
 Requires Python 3.10 or newer. No runtime dependencies.
