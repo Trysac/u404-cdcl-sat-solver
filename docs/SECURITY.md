@@ -2,21 +2,13 @@
 
 ## Threat model
 
-`trysac-cdcl-sat-solver` is a pure library without I/O. The main risks are:
+This utility is a pure-Python library intended for computational tasks. The following limits define our security boundary:
 
-- **Supply chain**: a compromised dependency or CI action. Mitigation: no runtime dependencies,
-  Dependabot weekly updates, actions pinned to major versions, minimal workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: shell injection, weak hashes, unsafe deserialization. Mitigation: Ruff's
-  `S` rules in lint and a `security` gate (Bandit, high severity fails, `# nosec` ignored); fix the
-  code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and fail with
-  explicit exceptions; never `eval`, `exec` or deserialize untrusted data.
+- **Resource Exhaustion**: `parse_dimacs` defaults to a `max_bytes` limit (10MB) to prevent OOM errors when processing untrusted DIMACS input strings.
+- **Path Traversal**: `solve()` with `proof_path` includes `_validate_proof_path` which strictly prohibits `..` components to prevent unauthorized file writes.
+- **Unsafe Input**: The solver performs strict integer validation on all clauses and literals. Malformed input raises `SolverError` immediately rather than attempting partial parsing.
 
-## Publishing
+## Not defended
 
-Releases are published to PyPI with trusted publishing (OIDC) when available, never with a
-long-lived token stored in the repository.
-
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+- **Side-channel attacks**: This implementation is not constant-time and is susceptible to side-channel timing analysis.
+- **Untrusted code execution**: While the solver does not use `eval` or `exec`, it is a library; users are responsible for the data they pass into the solver.

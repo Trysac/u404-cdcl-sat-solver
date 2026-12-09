@@ -254,14 +254,10 @@ class Solver:
         return learned_clause, backtrack_level
 
     def _extract_core(self, confl_ci: int, assumptions: list[int]) -> list[int]:
-        return self._trace_core(list(self.clauses[confl_ci]), assumptions)
-
-    def _trace_core(self, start_lits: list[int], assumptions: list[int]) -> list[int]:
-        """Collect the assumptions whose implication graph reaches start_lits."""
         assumption_set = set(assumptions)
         seen: set[int] = set()
         core_set: set[int] = set()
-        queue = list(start_lits)
+        queue = list(self.clauses[confl_ci])
 
         while queue:
             lit = queue.pop()
@@ -358,8 +354,7 @@ class Solver:
                 if tracer:
                     tracer.emit_clause([])
                     tracer.close()
-                # a is already falsified by earlier assumptions: include them.
-                return SolveResult("UNSAT", None, self._trace_core([a], active_assumptions), 0, 0)
+                return SolveResult("UNSAT", None, [a], 0, 0)
             elif val is True:
                 continue
             self.trail_lim.append(len(self.trail))
