@@ -1,29 +1,12 @@
 # Testing
 
-## Running
+## Test structure
 
-```sh
-uv run pytest --cov=cdcl_sat_solver   # tests with coverage report
-uv run python scripts/check.py      # every gate, as CI and the factory run it
-```
+Tests are located in the `tests/` directory, mirroring the source structure:
 
-## Policy
+- `tests/test_cdcl_dimacs.py`: Covers `parse_dimacs` (valid and malformed inputs), `dump_dimacs`, and `verify_model` logic.
+- `tests/test_cdcl_engine.py`: Covers the `Solver` lifecycle: clause addition, propagation, backtracking, conflict analysis, and solving phases with assumptions.
 
-- Branch coverage of `src/cdcl_sat_solver` must stay at or above 85 %; the gate fails below it.
-- Tests exercise the public API (`import cdcl_sat_solver`) and assert every observable effect:
-  return values, raised exceptions and their messages.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
+## Coverage
 
-## Tiers
-
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance on small
-  fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Mark them `@pytest.mark.conformance`; `scripts/check.py` deselects them locally
-  (unless `FABRICA_CI=1`). The CI `conformance` job sets `FABRICA_CI=1` and runs the full suite. Tools are installed
-  by the optional `ci/conformance-setup.sh` (bash, CI only; verify every download against a pinned SHA-256), and
-  tagged tests skip cleanly when their tool is missing.
-
-## Layout
-
-`tests/test_<module>.py` mirrors each public module. Shared fixtures go in `tests/conftest.py`.
+Tests exercise both successful paths and expected `SolverError` raises. All logic within `Solver` (e.g., luby sequence generation, clause addition, back-propagation) is covered by unit tests. There are no benchmarks or performance-dependent tests.

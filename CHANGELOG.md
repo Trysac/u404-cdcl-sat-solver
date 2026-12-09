@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Add SATLIB (`uf20`..`uf100`, `uuf50`..`uuf100`), `drat-trim` proof verification, and 2000-instance PySAT oracle conformance suite (`tests/conformance/`, `ci/conformance-setup.sh`).
 - Add brute-force truth-table oracle verification over 300 seeded 3-SAT instances, Hypothesis property tests, and PySAT cross-validation.
 - Add `cdcl_sat_solver` facade exporting `Solver`, `parse_dimacs`, `dump_dimacs`, `verify_model`, and `satpy` CLI entry point.
 - Add CDCL SAT solver engine with 2-watched-literals, 1-UIP conflict analysis, Luby restarts, VSIDS heuristic, and assumption core extraction.

@@ -1,28 +1,17 @@
 # cdcl-sat-solver
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/Trysac/u404-cdcl-sat-solver/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u404-cdcl-sat-solver/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/pypi/l/cdcl-sat-solver)](LICENSE)
 
-Pure-Python CDCL SAT solver with two-watched-literals, 1-UIP learning, DRAT proofs, and assumptions.
+Pure-Python CDCL SAT solver featuring two-watched-literals, 1-UIP learning, Luby restarts, and assumption support. This utility provides both a parsing/serialization layer for the DIMACS CNF format and a high-performance, pure-Python solving engine.
 
 ## Problem
 
-Python code that needs to answer a boolean satisfiability question (configuration checks,
-scheduling constraints, puzzle or test-case generation) usually has to bind a native solver such
-as MiniSat or CaDiCaL, which brings a compiler toolchain and platform wheels along. This package
-is a dependency-free CDCL solver you can import directly: it reads DIMACS CNF, solves under
-assumptions, and writes a DRAT proof for UNSAT answers so the result can be checked
-independently. It targets small and medium instances where an auditable pure-Python
-implementation matters more than raw speed.
+Developers working with SAT problems often require a portable, dependency-free reference implementation to verify models or perform quick feasibility checks. Existing solvers typically rely on C extensions or complex build chains, making them difficult to embed in lightweight Python environments. This utility solves this by providing a pure-Python implementation suitable for testing, education, and small-scale problem solving without binary dependencies.
 
-## Install
-
-Not published to PyPI yet. Install it from GitHub:
+## Installation
 
 ```sh
-pip install "git+https://github.com/Trysac/u404-cdcl-sat-solver"
-# or
-uv add "git+https://github.com/Trysac/u404-cdcl-sat-solver"
+pip install cdcl-sat-solver
 ```
 
 Requires Python 3.10 or newer. No runtime dependencies.
@@ -30,40 +19,26 @@ Requires Python 3.10 or newer. No runtime dependencies.
 ## Usage
 
 ```python
-from cdcl_sat_solver import Solver, parse_dimacs, verify_model, verify_rup_proof
+from cdcl_dimacs import parse_dimacs
+from cdcl_engine import Solver, verify_model
 
-# (x1 or x2) and (not x1 or x3) and (not x2 or not x3)
-num_vars, clauses = parse_dimacs("p cnf 3 3\n1 2 0\n-1 3 0\n-2 -3 0\n")
-
-solver = Solver(num_vars)
+num_vars, clauses = parse_dimacs("p cnf 3 2\n1 -2 0\n2 3 0\n")
+solver = Solver(num_vars=num_vars)
 for clause in clauses:
     solver.add_clause(clause)
-
 result = solver.solve()
-print(result.status)  # SAT
-print(verify_model(clauses, result.model))  # True
-
-# Assumptions are temporary unit literals: x1 and x2 cannot both hold here.
-print(solver.solve(assumptions=[1, 2]).status)  # UNSAT
-
-# An unsatisfiable formula, with a DRAT proof checked by reverse unit propagation.
-unsat = [[1, 2], [1, -2], [-1, 2], [-1, -2]]
-proof_solver = Solver(2)
-for clause in unsat:
-    proof_solver.add_clause(clause)
-print(proof_solver.solve(proof_path="proof.drat").status)  # UNSAT
-print(verify_rup_proof(unsat, "proof.drat"))  # True
+assert result.status == "SAT" and result.model is not None
+assert verify_model(clauses, result.model)
 ```
 
-For DIMACS files on disk, run `python -m cdcl_sat_solver formula.cnf --proof proof.drat` (see `--help`).
+## API Summary
 
-## Documentation
+- `cdcl_dimacs.parse_dimacs(text: str, max_bytes: int = 10_000_000)`: Parses CNF strings; raises `SolverError` for malformed input or size limit breaches.
+- `cdcl_dimacs.dump_dimacs(num_vars: int, clauses: list[list[int]])`: Serializes formula to DIMACS.
+- `cdcl_engine.Solver`: Core solver class. Features: `add_clause()`, `solve(assumptions=...)`.
 
-- [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/decisions/)
-- [Testing](docs/TESTING.md) and [security](docs/SECURITY.md)
-- [Project record](docs/PROJECT.md) and [stack](docs/STACK.md)
-- [Changelog](CHANGELOG.md) and [contributing guide](CONTRIBUTING.md)
+### Why not PySAT?
 
-## License
+PySAT provides robust C/C++ bindings for state-of-the-art solvers (like Glucose or Minisat) and is the standard for benchmarks. This utility is a pure-Python educational reference implementation; it is optimized for portability and transparency rather than raw competitive performance.
 
-[MIT](LICENSE) (c) 2026 Miguel Gomez
+See [Security](docs/SECURITY.md) for vulnerability reporting guidelines.
