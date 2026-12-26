@@ -126,7 +126,8 @@ def verify_rup_proof(
     if len(content.encode("utf-8")) > max_bytes:
         raise SolverError(f"Proof file exceeds limit of {max_bytes} bytes", code="input_too_large")
 
-    active_clauses: list[list[int]] = [list(c) for c in clauses]
+    # A repeated literal must count once, or [1, 1] would not propagate as a unit clause.
+    active_clauses = [list(dict.fromkeys(c)) for c in clauses]
     empty_clause_verified = False
 
     for raw_line in content.splitlines():
@@ -139,7 +140,7 @@ def verify_rup_proof(
             del_clause = [int(t) for t in tokens if int(t) != 0]
             del_set = set(del_clause)
             for i, ac in enumerate(active_clauses):
-                if set(ac) == del_set and len(ac) == len(del_clause):
+                if set(ac) == del_set:
                     del active_clauses[i]
                     break
             continue
@@ -149,7 +150,7 @@ def verify_rup_proof(
         if not _rup_conflict_check(active_clauses, clause):
             return False
 
-        active_clauses.append(clause)
+        active_clauses.append(list(dict.fromkeys(clause)))
         if len(clause) == 0:
             empty_clause_verified = True
             break

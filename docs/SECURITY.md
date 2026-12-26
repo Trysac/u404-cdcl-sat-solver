@@ -5,8 +5,8 @@
 This utility is a pure-Python library intended for computational tasks. The following limits define our security boundary:
 
 - **Resource Exhaustion**: `parse_dimacs` defaults to a `max_bytes` limit (10MB) to prevent OOM errors when processing untrusted DIMACS input strings.
-- **Path Traversal**: `solve()` with `proof_path` includes `_validate_proof_path` which strictly prohibits `..` components to prevent unauthorized file writes.
-- **Unsafe Input**: The solver performs strict integer validation on all clauses and literals. Malformed input raises `SolverError` immediately rather than attempting partial parsing.
+- **Proof file**: `solve()` writes to `proof_path` exactly as given and replaces an existing file. Do not pass a path that comes from an untrusted source.
+- **Unsafe Input**: `parse_dimacs` raises `SolverError` for malformed input, and the solver rejects `0` as a literal.
 
 ## Not defended
 

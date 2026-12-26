@@ -4,7 +4,8 @@
 
 Tests are located in the `tests/` directory, mirroring the source structure:
 
-- `tests/test_cdcl_dimacs.py`: Covers `parse_dimacs` (valid and malformed inputs), `dump_dimacs`, and `verify_model` logic.
+- `tests/oracle/test_incremental_brute_force.py`: Compares both solvers with brute force over 2000 random sequences of clauses and calls, including models, cores and proofs.
+- `tests/dimacs/`: Covers `parse_dimacs` (valid and malformed inputs), `dump_dimacs`, and `verify_model` logic.
 - `tests/test_cdcl_engine.py`: Covers the `Solver` lifecycle: clause addition, propagation, backtracking, conflict analysis, and solving phases with assumptions.
 
 ## Coverage

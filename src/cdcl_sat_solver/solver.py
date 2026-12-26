@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Literal, NamedTuple
 
-from cdcl_sat_solver.dimacs import verify_model
+from cdcl_sat_solver.dimacs import SolverError
 from cdcl_sat_solver.proof import DratTracer, IProofTracer
 
 
@@ -52,7 +52,7 @@ class Solver:
         self.phase: dict[int, bool] = {}
         self.qhead = 0
         self._has_empty_clause = False
-        self._last_model: dict[int, bool] | None = None
+        self._learned: list[int] = []
         self._restart_base = 50
 
         for v in range(1, num_vars + 1):
@@ -72,6 +72,9 @@ class Solver:
 
     def add_clause(self, clause: list[int]) -> None:
         """Add a clause to the solver formula."""
+        for lit in clause:
+            if lit == 0:
+                raise SolverError("Invalid literal: 0", code="invalid_clause")
         for lit in clause:
             self._ensure_var(abs(lit))
 
@@ -253,27 +256,32 @@ class Solver:
 
         return learned_clause, backtrack_level
 
-    def _extract_core(self, confl_ci: int, assumptions: list[int]) -> list[int]:
-        assumption_set = set(assumptions)
+    def _extract_core(self, literals: list[int], assumptions: list[int]) -> list[int]:
+        """Return the assumptions that force the current value of the given literals."""
+        core: set[int] = set()
         seen: set[int] = set()
-        core_set: set[int] = set()
-        queue = list(self.clauses[confl_ci])
-
-        while queue:
-            lit = queue.pop()
-            v = abs(lit)
-            if v in seen:
+        pending = [abs(lit) for lit in literals]
+        while pending:
+            v = pending.pop()
+            if v in seen or self.decision_level[v] == 0:
                 continue
             seen.add(v)
-            if -lit in assumption_set:
-                core_set.add(-lit)
-            elif lit in assumption_set:
-                core_set.add(lit)
-            r_ci = self.reason.get(v)
-            if r_ci is not None and r_ci < len(self.clauses):
-                queue.extend(self.clauses[r_ci])
+            reason = self.reason[v]
+            if reason is None:
+                # Up to the assumption level, every decision is an assumption.
+                core.add(v if self.assignment[v] else -v)
+            else:
+                pending.extend(abs(lit) for lit in self.clauses[reason])
+        return [a for a in assumptions if a in core]
 
-        return [a for a in assumptions if a in core_set]
+    def _reset(self) -> None:
+        """Forget every assignment, so clauses added since the last call are propagated."""
+        for lit in self.trail:
+            v = abs(lit)
+            del self.assignment[v], self.decision_level[v], self.reason[v]
+        self.trail.clear()
+        self.trail_lim.clear()
+        self.qhead = 0
 
     def _pick_branch_lit(self) -> int | None:
         best_var: int | None = None
@@ -299,73 +307,56 @@ class Solver:
     ) -> SolveResult:
         """Solve formula with optional assumptions, timeout, and proof logging."""
         start_time = clock()
+        active_assumptions = assumptions or []
+        if 0 in active_assumptions:
+            raise SolverError("Invalid assumption literal: 0", code="invalid_assumption")
+        for a in active_assumptions:
+            self._ensure_var(abs(a))
+
         tracer: IProofTracer | None = DratTracer(proof_path) if proof_path else None
+        if tracer:
+            # This call may build on clauses learned by earlier ones.
+            for ci in self._learned:
+                tracer.emit_clause(self.clauses[ci])
+
+        def refuted(core: list[int], conflicts: int, decisions: int) -> SolveResult:
+            """Close the proof with the negated core; it is empty when the formula is UNSAT."""
+            if tracer:
+                tracer.emit_clause([-a for a in dict.fromkeys(core)])
+                tracer.close()
+            return SolveResult("UNSAT", None, core, conflicts, decisions)
 
         if self._has_empty_clause:
-            if tracer:
-                tracer.emit_clause([])
-                tracer.close()
-            return SolveResult("UNSAT", None, [], 0, 0)
+            return refuted([], 0, 0)
 
-        if not self.clauses:
-            model = {v: False for v in range(1, self.num_vars + 1)}
-            self._last_model = model
-            if tracer:
-                tracer.close()
-            return SolveResult("SAT", model, [], 0, 0)
-
-        if (
-            not assumptions
-            and self._last_model is not None
-            and verify_model(self.clauses, self._last_model)
-        ):
-            if tracer:
-                tracer.close()
-            return SolveResult("SAT", dict(self._last_model), [], 0, 0)
-
-        self._cancel_until(0)
+        self._reset()
         # Propagate initial unit clauses at level 0
         for ci, c in enumerate(self.clauses):
             if len(c) == 1:
                 val = self._lit_val(c[0])
                 if val is False:
-                    if tracer:
-                        tracer.emit_clause([])
-                        tracer.close()
-                    return SolveResult("UNSAT", None, [], 0, 0)
+                    return refuted([], 0, 0)
                 elif val is None:
                     self._enqueue(c[0], reason=ci)
 
         confl = self._propagate()
         if confl is not None:
-            if tracer:
-                tracer.emit_clause([])
-                tracer.close()
-            return SolveResult("UNSAT", None, [], 0, 0)
-
-        active_assumptions = assumptions or []
-        for a in active_assumptions:
-            self._ensure_var(abs(a))
+            return refuted([], 0, 0)
 
         # Enqueue assumptions
         for a in active_assumptions:
             val = self._lit_val(a)
             if val is False:
-                if tracer:
-                    tracer.emit_clause([])
-                    tracer.close()
-                return SolveResult("UNSAT", None, [a], 0, 0)
+                core = self._extract_core([a], active_assumptions)
+                return refuted([x for x in active_assumptions if x == a or x in core], 0, 0)
             elif val is True:
                 continue
             self.trail_lim.append(len(self.trail))
             self._enqueue(a, reason=None)
             confl = self._propagate()
             if confl is not None:
-                core = self._extract_core(confl, active_assumptions)
-                if tracer:
-                    tracer.emit_clause([])
-                    tracer.close()
-                return SolveResult("UNSAT", None, core if core else [a], 0, 0)
+                core = self._extract_core(self.clauses[confl], active_assumptions)
+                return refuted(core, 0, 0)
 
         assumption_level = self.current_level
         conflicts = 0
@@ -385,16 +376,10 @@ class Solver:
                 conflicts += 1
                 conflicts_since_restart += 1
                 if self.current_level == 0:
-                    if tracer:
-                        tracer.emit_clause([])
-                        tracer.close()
-                    return SolveResult("UNSAT", None, [], conflicts, decisions)
+                    return refuted([], conflicts, decisions)
                 if self.current_level <= assumption_level:
-                    core = self._extract_core(confl, active_assumptions)
-                    if tracer:
-                        tracer.emit_clause([])
-                        tracer.close()
-                    return SolveResult("UNSAT", None, core, conflicts, decisions)
+                    core = self._extract_core(self.clauses[confl], active_assumptions)
+                    return refuted(core, conflicts, decisions)
 
                 learned_clause, backtrack_level = self._analyze(confl)
                 if tracer:
@@ -410,6 +395,7 @@ class Solver:
 
                 ci = len(self.clauses)
                 self.clauses.append(learned_clause)
+                self._learned.append(ci)
                 if len(learned_clause) == 1:
                     self.watches[learned_clause[0]].append(ci)
                     self._enqueue(learned_clause[0], reason=ci)
@@ -433,7 +419,6 @@ class Solver:
             next_lit = self._pick_branch_lit()
             if next_lit is None:
                 model = {v: self.assignment.get(v, False) for v in range(1, self.num_vars + 1)}
-                self._last_model = model
                 if tracer:
                     tracer.close()
                 return SolveResult("SAT", model, [], conflicts, decisions)

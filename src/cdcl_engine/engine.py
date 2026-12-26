@@ -9,7 +9,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, TextIO
 
 
 class SolverError(Exception):
@@ -106,6 +106,7 @@ class Solver:
         self.saved_phase: list[int] = [0]
         self.heap: list[tuple[float, int]] = []
         self.ok: bool = True
+        self._learned: list[tuple[int, ...]] = []
         self.conflicts: int = 0
         self.decisions: int = 0
         self.restart_count: int = 1
@@ -316,6 +317,11 @@ class Solver:
                 return var if phase == 1 else -var
         return None
 
+    def _write_learned(self, proof_file: TextIO) -> None:
+        """Repeat the clauses of earlier calls, because this call may build on them."""
+        for clause in self._learned:
+            proof_file.write(" ".join(map(str, (*clause, 0))) + "\n")
+
     def add_clause(self, clause: list[int]) -> None:
         """Add a clause to the solver formula."""
         if not isinstance(clause, list):
@@ -400,6 +406,7 @@ class Solver:
             self.ok = False
             if proof_path is not None:
                 with open(proof_path, "w", encoding="utf-8") as pf:
+                    self._write_learned(pf)
                     pf.write("0\n")
             return SolveResult("UNSAT", None, [], self.conflicts, self.decisions)
 
@@ -412,6 +419,8 @@ class Solver:
         )
 
         with proof_ctx as proof_file:
+            if proof_file is not None:
+                self._write_learned(proof_file)
             while True:
                 if time_limit_sec is not None and clock() - start_time >= time_limit_sec:
                     self._backtrack(0)
@@ -433,6 +442,7 @@ class Solver:
                         return SolveResult("UNSAT", None, [], self.conflicts, self.decisions)
 
                     learned, bt_level = self._analyze(confl)
+                    self._learned.append(tuple(learned))
                     if proof_file is not None:
                         proof_file.write(f"{' '.join(map(str, learned))} 0\n")
                     if self.on_event is not None:
@@ -464,7 +474,9 @@ class Solver:
                     if val == -1:
                         core = self._analyze_final(-p_assump, assump_list)
                         if proof_file is not None:
-                            proof_file.write("0\n")
+                            # The formula alone may be satisfiable: prove the negated core.
+                            negated = [str(-a) for a in dict.fromkeys(core)]
+                            proof_file.write(" ".join([*negated, "0"]) + "\n")
                             proof_file.flush()
                         self._backtrack(0)
                         return SolveResult("UNSAT", None, core, self.conflicts, self.decisions)
