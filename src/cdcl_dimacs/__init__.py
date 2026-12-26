@@ -34,6 +34,9 @@ def parse_dimacs(
         if not line or line.startswith("c"):
             continue
 
+        if line == "%":
+            break  # SATLIB files end with a "%" line followed by a lone 0.
+
         if line.startswith("p"):
             parts = line.split()
             if len(parts) != 4 or parts[1] != "cnf":

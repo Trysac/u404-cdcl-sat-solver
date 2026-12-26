@@ -84,3 +84,10 @@ def test_verify_model() -> None:
     assert verify_model(clauses, {1: True, 2: True, 3: False}) is True
     # Missing variable evaluates as unsatisfied if not covered
     assert verify_model(clauses, {1: False, 2: False}) is False
+
+
+def test_satlib_end_marker_is_not_a_clause() -> None:
+    from cdcl_sat_solver import parse_dimacs as installed_parse
+
+    text = "p cnf 2 1\n1 -2 0\n%\n0\n\n"
+    assert parse_dimacs(text) == installed_parse(text) == (2, [[1, -2]])
